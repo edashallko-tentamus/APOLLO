@@ -7,11 +7,15 @@ import ReadGrid from '../../components/grid/ReadGrid.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import Section from '../../components/Section.jsx';
 import { useApi } from '../../hooks/useApi.js';
-import { Button, Card, Nav } from 'react-bootstrap';
+import { Dialog } from '../../components/Modal.jsx';
+import { useHashRoute } from '../../router/useHashRoute.js';
+import { TemplateEditor } from './ReportTemplatePage.jsx';
+import { Button, Card, Modal, Nav } from 'react-bootstrap';
 
 const AUDIT = { kind: 'report_templates' };
 const TYPES = ['COA', 'Invoice'];
-const href = (r) => '#/admin/report-templates/' + r.id;
+const LIST = '#/admin/report-templates';
+const href = (r) => LIST + '?t=' + r.id; // opens the template in a pop-up over this list
 const vno = (n) => (n ? 'v' + n : '');
 
 const LAB_COLUMNS = [
@@ -38,7 +42,8 @@ const SHARED_COLUMNS = [
 export default function ReportTemplatesPage() {
   const dialogs = useDialogs();
   const [type, setType] = useState('COA');
-  const { data: d, error } = useApi(listReportTemplates, []);
+  const { data: d, error, reload } = useApi(listReportTemplates, []);
+  const open = new URLSearchParams(useHashRoute().query).get('t');
   const rows = useMemo(() => (d ? d.rows.filter((r) => r.document_type === type) : []), [d, type]);
 
   async function make(shared) {
@@ -67,5 +72,11 @@ export default function ReportTemplatesPage() {
         </Section>
       )}
     </>}
+    {open && (
+      <Dialog label="Report template" xwide onClose={() => { location.hash = LIST; reload(); }}>
+        <Modal.Header closeButton />
+        <Modal.Body className="rt-modal"><TemplateEditor key={open} id={open} /></Modal.Body>
+      </Dialog>
+    )}
   </>;
 }

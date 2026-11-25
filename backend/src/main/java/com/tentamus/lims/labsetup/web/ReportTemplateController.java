@@ -58,6 +58,27 @@ public class ReportTemplateController {
         return new StoredFile(templates.preview(RequestContext.isUuid(s) ? c.withSite(s) : c, vid), "application/pdf", "template preview.pdf").response();
     }
 
+    // Jaspersoft Studio templates (2026-11-24): upload, the uploaded file, the starter and its sample data
+    @PostMapping("/api/report-templates/versions/{vid}/jasper")
+    public Object uploadJasper(HttpServletRequest req, @PathVariable String vid, @RequestBody(required = false) Map<String, Object> b) { return templates.uploadJasper(ctx(req, b), vid, body(b)); }
+
+    @GetMapping("/api/report-templates/versions/{vid}/template.jrxml")
+    public ResponseEntity<byte[]> jasperFile(HttpServletRequest req, @PathVariable String vid, @RequestParam(required = false) String s) {
+        RequestContext c = ctx(req, null);
+        ReportTemplateService.StoredJrxml f = templates.jasperFile(RequestContext.isUuid(s) ? c.withSite(s) : c, vid);
+        return new StoredFile(f.content(), "application/xml", f.fileName()).response();
+    }
+
+    @GetMapping("/api/report-templates/jasper/{type}/starter.jrxml")
+    public ResponseEntity<byte[]> starter(@PathVariable String type) {
+        return new StoredFile(templates.starter(type), "application/xml", ("Invoice".equalsIgnoreCase(type) ? "invoice" : "coa") + "-starter.jrxml").response();
+    }
+
+    @GetMapping("/api/report-templates/jasper/{type}/sample-data.csv")
+    public ResponseEntity<byte[]> sampleData(@PathVariable String type) {
+        return new StoredFile(templates.sampleData(type), "text/csv", ("Invoice".equalsIgnoreCase(type) ? "invoice" : "coa") + "-sample-data.csv").response();
+    }
+
     private static RequestContext ctx(HttpServletRequest req, Map<String, Object> body) { return RequestContext.of(req, body); }
 
     private static Map<String, Object> body(Map<String, Object> b) { return b == null ? Map.of() : b; }

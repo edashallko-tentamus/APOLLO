@@ -23,3 +23,8 @@ export const retireReportTemplate = (id, reason) => post(`/report-templates/${id
 export const saveTemplateDraft = (vid, design, changeNote) => put(`/report-templates/versions/${vid}`, { design, change_note: changeNote });
 export const approveTemplateVersion = (vid, reason, signature) => post(`/report-templates/versions/${vid}/approve`, { reason, signature });
 export const templatePreviewUrl = (vid, siteId) => `/api/report-templates/versions/${vid}/preview.pdf?s=${encodeURIComponent(siteId || "")}&t=${Date.now()}`;
+// Jaspersoft Studio templates (2026-11-24): upload a .jrxml into a draft; the uploaded file, the starter and its sample data
+export const uploadJasperTemplate = (vid, body) => post(`/report-templates/versions/${vid}/jasper`, body);
+export const jasperFileUrl = (vid, siteId) => `/api/report-templates/versions/${vid}/template.jrxml?s=${encodeURIComponent(siteId || '')}`;
+export const jasperStarterUrl = (type) => `/api/report-templates/jasper/${type === 'Invoice' ? 'Invoice' : 'COA'}/starter.jrxml`;
+export const jasperSampleUrl = (type) => `/api/report-templates/jasper/${type === 'Invoice' ? 'Invoice' : 'COA'}/sample-data.csv`;

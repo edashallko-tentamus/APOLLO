@@ -7,6 +7,7 @@ import com.tentamus.lims.core.browser.HeadlessBrowser;
 import com.tentamus.lims.core.db.Db;
 import com.tentamus.lims.core.db.UnitOfWork;
 import com.tentamus.lims.core.documents.Html;
+import com.tentamus.lims.core.documents.JasperTemplates;
 import com.tentamus.lims.core.documents.Pdfs;
 import com.tentamus.lims.core.documents.PublicLinks;
 import com.tentamus.lims.core.excel.Js;
@@ -68,6 +69,32 @@ public class CoaService {
 
     /** Renders the COA, reads every data-check cell back and compares it with the record, then prints it. */
     public Made pdf(CoaContent c, boolean preview) {
+        // parts drawn by uploaded Jasper templates are drawn one by one; the other parts together, where the first of
+        // them stands; every part's values are checked, and the PDFs are joined in order
+        List<Map<String, Object>> secs = c.sections();
+        if (secs.stream().noneMatch(CoaJasper::isJasper)) return htmlPdf(c, preview);
+        List<byte[]> pdfs = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        int cells = 0;
+        boolean rowsDrawn = false;
+        for (int i = 0; i < secs.size(); i++) {
+            if (CoaJasper.isJasper(secs.get(i))) {
+                CoaJasper.Part p = CoaJasper.draw(db, c, secs.get(i), i, secs.size(), preview);
+                pdfs.add(p.pdf());
+                cells += p.expected();
+                problems.addAll(p.problems());
+            } else if (!rowsDrawn) {
+                rowsDrawn = true;
+                Made m = htmlPdf(c.withSections(secs.stream().filter(s -> !CoaJasper.isJasper(s)).toList()), preview);
+                pdfs.add(m.pdf().buf());
+                cells += m.readBack().cells();
+                problems.addAll(m.readBack().mismatches());
+            }
+        }
+        return new Made(Pdfs.Made.of(JasperTemplates.concat(pdfs)), new CoaChecks.ReadBack(cells, problems));
+    }
+
+    private Made htmlPdf(CoaContent c, boolean preview) {
         return browser.render(CoaDocument.html(c), r -> {
             Map<String, String> exp = c.expectedCells();
             List<String> mismatches = CoaContent.mismatches(exp, r.readBack("[data-check]", "data-check"));

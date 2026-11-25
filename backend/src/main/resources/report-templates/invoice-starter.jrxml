@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LIMS3 invoice and credit note: starter template for Jaspersoft Studio 7.
+     Same rules as the COA starter: only these parameters and fields, simple expressions, DejaVu fonts, no queries,
+     scripts, subreports, tables, charts or outside files. The number, the total and every line's test and amount must
+     be printed and readable, or the LIMS will not make the invoice.
+     To preview in Studio: add a CSV data adapter on invoice-sample-data.csv (first row is the header). -->
+<jasperReport name="LIMS3 invoice" language="java" pageWidth="612" pageHeight="792" columnWidth="540" leftMargin="36" rightMargin="36" topMargin="36" bottomMargin="30">
+	<style name="Base" default="true" fontName="DejaVu Sans" fontSize="8.5"/>
+	<style name="Label" fontName="DejaVu Sans" fontSize="8.0" forecolor="#5C6773"/>
+	<parameter name="lab_name" class="java.lang.String"><defaultValueExpression><![CDATA["Example Lab"]]></defaultValueExpression></parameter>
+	<parameter name="company_line" class="java.lang.String"><defaultValueExpression><![CDATA["Tentamus North America"]]></defaultValueExpression></parameter>
+	<parameter name="lab_address" class="java.lang.String"><defaultValueExpression><![CDATA["1 Lab Street, Irvine CA"]]></defaultValueExpression></parameter>
+	<parameter name="doc_title" class="java.lang.String"><defaultValueExpression><![CDATA["Invoice"]]></defaultValueExpression></parameter>
+	<parameter name="number" class="java.lang.String"><defaultValueExpression><![CDATA["DR-PREVIEW (draft)"]]></defaultValueExpression></parameter>
+	<parameter name="invoice_date" class="java.lang.String"><defaultValueExpression><![CDATA["when issued"]]></defaultValueExpression></parameter>
+	<parameter name="due_text" class="java.lang.String"><defaultValueExpression><![CDATA["Due: net 30 days from the invoice date"]]></defaultValueExpression></parameter>
+	<parameter name="bill_to_name" class="java.lang.String"><defaultValueExpression><![CDATA["Example Client"]]></defaultValueExpression></parameter>
+	<parameter name="bill_to_address" class="java.lang.String"><defaultValueExpression><![CDATA["1 Example Way, Anytown"]]></defaultValueExpression></parameter>
+	<parameter name="order_code" class="java.lang.String"><defaultValueExpression><![CDATA["LO-000000"]]></defaultValueExpression></parameter>
+	<parameter name="po_number" class="java.lang.String"><defaultValueExpression><![CDATA["PO-0000"]]></defaultValueExpression></parameter>
+	<parameter name="terms" class="java.lang.String"><defaultValueExpression><![CDATA["Net 30 days"]]></defaultValueExpression></parameter>
+	<parameter name="reason" class="java.lang.String"><defaultValueExpression><![CDATA[""]]></defaultValueExpression></parameter>
+	<parameter name="list_total" class="java.lang.String"><defaultValueExpression><![CDATA["$450.00"]]></defaultValueExpression></parameter>
+	<parameter name="discount_total" class="java.lang.String"><defaultValueExpression><![CDATA["-$45.00"]]></defaultValueExpression></parameter>
+	<parameter name="rush_total" class="java.lang.String"><defaultValueExpression><![CDATA["$60.00"]]></defaultValueExpression></parameter>
+	<parameter name="total" class="java.lang.String"><defaultValueExpression><![CDATA["$465.00"]]></defaultValueExpression></parameter>
+	<parameter name="total_label" class="java.lang.String"><defaultValueExpression><![CDATA["Total due"]]></defaultValueExpression></parameter>
+	<parameter name="note" class="java.lang.String"><defaultValueExpression><![CDATA[""]]></defaultValueExpression></parameter>
+	<parameter name="payment_text" class="java.lang.String"><defaultValueExpression><![CDATA["Payment. Please quote the invoice number with your payment."]]></defaultValueExpression></parameter>
+	<parameter name="banner" class="java.lang.String"><defaultValueExpression><![CDATA["DRAFT: not issued."]]></defaultValueExpression></parameter>
+	<field name="sample_code" class="java.lang.String"/>
+	<field name="client_sample_id" class="java.lang.String"/>
+	<field name="test_name" class="java.lang.String"/>
+	<field name="line_note" class="java.lang.String"/>
+	<field name="retest" class="java.lang.String"/>
+	<field name="date" class="java.lang.String"/>
+	<field name="list_price" class="java.lang.String"/>
+	<field name="discount" class="java.lang.String"/>
+	<field name="price" class="java.lang.String"/>
+	<field name="rush" class="java.lang.String"/>
+	<field name="rush_tier" class="java.lang.String"/>
+	<field name="amount" class="java.lang.String"/>
+	<title height="150">
+		<element kind="textField" x="0" y="0" width="540" height="12" bold="true" forecolor="#8A5A00" textAdjust="StretchHeight">
+			<printWhenExpression><![CDATA[!$P{banner}.isEmpty()]]></printWhenExpression>
+			<expression><![CDATA[$P{banner}]]></expression>
+		</element>
+		<element kind="textField" positionType="Float" x="0" y="18" width="300" height="18" bold="true" fontSize="15.0" forecolor="#1F3A2C"><expression><![CDATA[$P{lab_name}]]></expression></element>
+		<element kind="textField" positionType="Float" x="0" y="36" width="300" height="22" style="Label" textAdjust="StretchHeight"><expression><![CDATA[$P{company_line} + "\n" + $P{lab_address}]]></expression></element>
+		<element kind="textField" positionType="Float" x="300" y="18" width="240" height="22" bold="true" fontSize="18.0" forecolor="#1F3A2C" hTextAlign="Right"><expression><![CDATA[$P{doc_title}]]></expression></element>
+		<element kind="textField" positionType="Float" x="300" y="40" width="240" height="11" hTextAlign="Right"><expression><![CDATA[$P{number}]]></expression></element>
+		<element kind="textField" positionType="Float" x="300" y="51" width="240" height="11" hTextAlign="Right"><expression><![CDATA["Date: " + $P{invoice_date}]]></expression></element>
+		<element kind="textField" positionType="Float" x="300" y="62" width="240" height="11" hTextAlign="Right"><expression><![CDATA[$P{due_text}]]></expression></element>
+		<element kind="line" positionType="Float" x="0" y="78" width="540" height="1" forecolor="#1F3A2C"/>
+		<element kind="staticText" positionType="Float" x="0" y="86" width="180" height="11" style="Label"><text><![CDATA[Bill to]]></text></element>
+		<element kind="textField" positionType="Float" x="0" y="97" width="180" height="34" textAdjust="StretchHeight"><expression><![CDATA[$P{bill_to_name} + ($P{bill_to_address}.isEmpty() ? "" : "\n" + $P{bill_to_address})]]></expression></element>
+		<element kind="staticText" positionType="Float" x="200" y="86" width="160" height="11" style="Label"><text><![CDATA[Order]]></text></element>
+		<element kind="textField" positionType="Float" x="200" y="97" width="160" height="22"><expression><![CDATA[$P{order_code} + ($P{po_number}.isEmpty() ? "" : "\nYour PO: " + $P{po_number})]]></expression></element>
+		<element kind="staticText" positionType="Float" x="380" y="86" width="160" height="11" style="Label"><text><![CDATA[Terms]]></text></element>
+		<element kind="textField" positionType="Float" x="380" y="97" width="160" height="11"><expression><![CDATA[$P{terms}]]></expression></element>
+		<element kind="textField" positionType="Float" x="0" y="134" width="540" height="12" textAdjust="StretchHeight">
+			<printWhenExpression><![CDATA[!$P{reason}.isEmpty()]]></printWhenExpression>
+			<expression><![CDATA["Reason: " + $P{reason}]]></expression>
+		</element>
+	</title>
+	<columnHeader height="14">
+		<element kind="staticText" mode="Opaque" x="0" y="0" width="85" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0"><text><![CDATA[Sample]]></text></element>
+		<element kind="staticText" mode="Opaque" x="85" y="0" width="150" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0"><text><![CDATA[Test]]></text></element>
+		<element kind="staticText" mode="Opaque" x="235" y="0" width="65" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0"><text><![CDATA[Date]]></text></element>
+		<element kind="staticText" mode="Opaque" x="300" y="0" width="60" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0" hTextAlign="Right"><text><![CDATA[List price]]></text></element>
+		<element kind="staticText" mode="Opaque" x="360" y="0" width="55" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0" hTextAlign="Right"><text><![CDATA[Discount]]></text></element>
+		<element kind="staticText" mode="Opaque" x="415" y="0" width="55" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0" hTextAlign="Right"><text><![CDATA[Price]]></text></element>
+		<element kind="staticText" mode="Opaque" x="470" y="0" width="70" height="14" backcolor="#EEF3F0" bold="true" fontSize="8.0" hTextAlign="Right"><text><![CDATA[Amount]]></text></element>
+	</columnHeader>
+	<detail>
+		<band height="16">
+			<element kind="textField" x="0" y="2" width="85" height="12" bold="true"><expression><![CDATA[$F{sample_code}]]></expression></element>
+			<element kind="textField" x="85" y="2" width="150" height="12" textAdjust="StretchHeight">
+				<expression><![CDATA[($F{retest}.isEmpty() ? "" : "[" + $F{retest} + "] ") + $F{test_name} + ($F{line_note}.isEmpty() ? "" : "\n" + $F{line_note})]]></expression>
+			</element>
+			<element kind="textField" x="235" y="2" width="65" height="12"><expression><![CDATA[$F{date}]]></expression></element>
+			<element kind="textField" x="300" y="2" width="60" height="12" hTextAlign="Right"><expression><![CDATA[$F{list_price}]]></expression></element>
+			<element kind="textField" x="360" y="2" width="55" height="12" hTextAlign="Right"><expression><![CDATA[$F{discount}]]></expression></element>
+			<element kind="textField" x="415" y="2" width="55" height="12" hTextAlign="Right"><expression><![CDATA[$F{price}]]></expression></element>
+			<element kind="textField" x="470" y="2" width="70" height="12" bold="true" hTextAlign="Right"><expression><![CDATA[$F{amount}]]></expression></element>
+		</band>
+	</detail>
+	<pageFooter height="16">
+		<element kind="textField" x="0" y="4" width="430" height="11" style="Label"><expression><![CDATA[$P{number} + " · " + $P{lab_name}]]></expression></element>
+		<element kind="textField" x="430" y="4" width="85" height="11" hTextAlign="Right" style="Label"><expression><![CDATA["Page " + $V{PAGE_NUMBER} + " of"]]></expression></element>
+		<element kind="textField" x="515" y="4" width="25" height="11" evaluationTime="Report" style="Label"><expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression></element>
+	</pageFooter>
+	<summary height="110">
+		<element kind="staticText" x="330" y="10" width="120" height="12"><text><![CDATA[List value]]></text></element>
+		<element kind="textField" x="450" y="10" width="90" height="12" hTextAlign="Right"><expression><![CDATA[$P{list_total}]]></expression></element>
+		<element kind="staticText" x="330" y="22" width="120" height="12"><text><![CDATA[Discounts]]></text></element>
+		<element kind="textField" x="450" y="22" width="90" height="12" hTextAlign="Right"><expression><![CDATA[$P{discount_total}]]></expression></element>
+		<element kind="staticText" x="330" y="34" width="120" height="12"><text><![CDATA[Rush fees]]></text></element>
+		<element kind="textField" x="450" y="34" width="90" height="12" hTextAlign="Right"><expression><![CDATA[$P{rush_total}]]></expression></element>
+		<element kind="line" x="330" y="48" width="210" height="1"/>
+		<element kind="textField" x="330" y="51" width="120" height="16" bold="true" fontSize="11.0" forecolor="#1F3A2C"><expression><![CDATA[$P{total_label}]]></expression></element>
+		<element kind="textField" x="450" y="51" width="90" height="16" bold="true" fontSize="11.0" forecolor="#1F3A2C" hTextAlign="Right"><expression><![CDATA[$P{total}]]></expression></element>
+		<element kind="textField" x="0" y="10" width="300" height="24" textAdjust="StretchHeight">
+			<printWhenExpression><![CDATA[!$P{note}.isEmpty()]]></printWhenExpression>
+			<expression><![CDATA["Note: " + $P{note}]]></expression>
+		</element>
+		<element kind="textField" positionType="Float" x="0" y="74" width="540" height="24" style="Label" textAdjust="StretchHeight"><expression><![CDATA[$P{payment_text}]]></expression></element>
+	</summary>
+</jasperReport>

@@ -18,3 +18,28 @@
 .rt-sw { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #9aa5a0; cursor: pointer; padding: 0; }
 .rt-sw.on { box-shadow: 0 0 0 3px #1d2329; }
 .rt-narrow { max-width: 160px; margin-top: 4px; }
+/* page layout (rows of blocks) */
+.rt-layout-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-top: 4px; }
+.rt-page { border: 1px solid #d5dcd8; border-radius: 6px; padding: 10px; background: #fafbfa; display: flex; flex-direction: column; gap: 6px; }
+.rt-prow { border: 1px dashed #c4ccc8; border-radius: 6px; padding: 6px; background: #fff; }
+.rt-prow.ruled { border-bottom: 3px solid #1f3a2c; }
+.rt-prow.over { border-color: #b02a37; }
+.rt-pcells { display: flex; gap: 6px; }
+.rt-cell { flex-grow: 0; flex-shrink: 1; min-width: 0; border: 1px solid #b9c4bf; border-radius: 5px; padding: 6px 8px; background: #eef3f0; cursor: pointer; }
+.rt-cell[draggable="true"] { cursor: grab; }
+.rt-cell.sel { outline: 2px solid #1f6f4a; background: #dfeee6; }
+.rt-cell.al-center { text-align: center; } .rt-cell.al-right { text-align: right; }
+.rt-cname { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-cmove { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
+.rt-rowtools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.rt-warn { color: #b02a37; font-size: 12px; margin-top: 4px; }
+.rt-newrow { border: 2px dashed #1f6f4a; border-radius: 6px; padding: 6px; text-align: center; color: #1f6f4a; font-size: 12px; background: #f1f8f4; }
+.rt-add { margin-top: 2px; }
+@media (max-width: 767px) { .rt-pcells { flex-wrap: wrap; } .rt-cell { flex-basis: 100% !important; } }
+/* Jaspersoft Studio templates */
+.jr-wrap { margin-top: 10px; } .jr-wrap > summary { font-weight: 600; cursor: pointer; }
+.jr-panel { border: 1px solid #d5dcd8; border-radius: 6px; padding: 10px 12px; background: #fff; margin-top: 6px; }
+.jr-steps { padding-left: 18px; margin: 6px 0; font-size: 13px; } .jr-steps li { margin: 2px 0; }
+.jr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.jr-ref { font-size: 12px; } .jr-ref summary { cursor: pointer; }
+.jr-fields { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; } .jr-fields code { background: #f1f4f2; padding: 0 4px; border-radius: 3px; }

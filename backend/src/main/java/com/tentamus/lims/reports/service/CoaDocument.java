@@ -341,16 +341,15 @@ public final class CoaDocument {
     /** One part: its template, its design (074) and the tests block's options (method, version, tested dates, LOQ). */
     private record Part(Map<String, Object> opt, Map<String, Object> template, Map<String, Object> design, List<Map<String, Object>> tests, List<Map<String, Object>> pending) {}
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> blocks(Map<String, Object> design) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        if (design.get("blocks") instanceof List<?> l) for (Object o : l) out.add(ReportDesign.asMap(o));
-        return out;
+    /** The first block of a type in a design (empty when there is none). */
+    private static Map<String, Object> block(Map<String, Object> design, String type) {
+        for (Object r : ReportDesign.rows(design)) for (Map<String, Object> b : ReportDesign.cells(r)) if (type.equals(b.get("type"))) return b;
+        return map();
     }
 
-    private static Map<String, Object> block(Map<String, Object> design, String type) {
-        for (Map<String, Object> b : blocks(design)) if (type.equals(b.get("type"))) return b;
-        return map();
+    /** A row printed once after every part: it holds the notes, statement, signature or verification. */
+    private static boolean endRow(Object row) {
+        return ReportDesign.cells(row).stream().anyMatch(b -> ReportDesign.COA_END.contains(String.valueOf(b.get("type"))));
     }
 
     /** A field the design may hide: shown unless set to false. */
@@ -384,94 +383,113 @@ public final class CoaDocument {
         // the QR code of the verification link, beside it (0.29.0)
         String qr;
         try { qr = QrCode.svg(Html.text(c.get("verify_url")), 2, "QR code: verify this certificate"); } catch (RuntimeException e) { qr = ""; }
+        final String qrSvg = qr;
         StringBuilder b = new StringBuilder();
         b.append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").append(esc(reportId)).append(" (version ").append(Html.text(c.get("version_no"))).append(")</title><style>\n").append(STYLE)
             .append("  </style></head><body style=\"").append(theme(first)).append("\">\n  ");
         for (int pi = 0; pi < parts.size(); pi++) {
             Part part = parts.get(pi);
-            Map<String, Object> design = part.design(), header = ReportDesign.asMap(design.get("header"));
-            final int p = pi;
-            java.util.function.Function<String, String> dc = k -> p == 0 ? " data-check=\"" + k + "\"" : "";
-            b.append("<div class=\"part").append(pi > 0 ? " next" : "").append("\" style=\"").append(theme(design)).append("\">\n  <div class=\"top\"><div class=\"labblock\">");
-            if (c.logo() != null && !Boolean.FALSE.equals(header.get("show_logo"))) b.append("<img class=\"logo\" src=\"").append(c.logo()).append("\" alt=\"").append(esc(lab.get("name"))).append("\">");
-            b.append("<div><div class=\"lab\">").append(esc(lab.get("name"))).append("</div>");
-            if (!Boolean.FALSE.equals(header.get("show_address"))) b.append("<div class=\"labaddr\">").append(esc(lab.get("address"))).append("</div>");
-            b.append("\n      ");
-            if (truthy(lab.get("accreditation")) && !Boolean.FALSE.equals(header.get("show_accreditation"))) {
-                b.append("<div class=\"accr\">");
-                if (c.mark() != null) b.append("<img class=\"mark\" src=\"").append(c.mark()).append("\" alt=\"Accreditation mark\">");
-                b.append(esc(lab.get("accreditation"))).append("</div>");
-            }
-            String title = truthy(design.get("title")) ? Html.text(design.get("title")) : ReportDesign.COA_TITLE;
-            b.append("</div></div>\n    <div class=\"title\"><div class=\"t\">").append(esc(title))
-                .append("</div><div class=\"v\">Report <span").append(dc.apply("h:report_id")).append(">").append(esc(reportId)).append("</span> · Version <span")
-                .append(dc.apply("h:version_no")).append(">").append(Html.text(c.get("version_no"))).append("</span>");
-            Map<String, Object> sup = c.part("supersedes");
-            if (sup != null) b.append(", supersedes version ").append(Html.text(sup.get("version_no"))).append(" issued ").append(esc(Html.fmtDate(sup.get("issued_at"), tz)));
-            b.append("</div>\n    <div class=\"v\">Issued ").append(esc(Html.fmtDate(auth.get("at"), tz))).append("</div>");
-            if (parts.size() > 1) b.append("<div class=\"v\">Part ").append(pi + 1).append(" of ").append(parts.size())
-                .append(truthy(part.template().get("name")) ? ": " + esc(part.template().get("name")) : "").append("</div>");
-            b.append("</div></div>\n  ");
-            List<Map<String, Object>> bl = blocks(design);
-            for (int k = 0; k < bl.size(); k++) {
-                Map<String, Object> blk = bl.get(k);
-                String type = String.valueOf(blk.get("type"));
-                switch (type) {
-                    case "client", "sample" -> {
-                        // client and sample side by side when they follow each other, as the standard layout has them
-                        String other = "client".equals(type) ? "sample" : "client";
-                        boolean pair = k + 1 < bl.size() && other.equals(bl.get(k + 1).get("type"));
-                        b.append("<div class=\"grid").append(pair ? "" : " one").append("\">\n    ").append(detailBlock(type, blk, pi, client, order, sample, tz));
-                        if (pair) b.append("\n    ").append(detailBlock(other, bl.get(++k), pi, client, order, sample, tz));
-                        b.append("\n  </div>\n  ");
-                    }
-                    case "photos" -> b.append(photoBlock(c, ((Number) blk.getOrDefault("count", 0)).intValue())).append("\n  ");
-                    case "tests" -> { for (Map<String, Object> t : part.tests()) b.append(testBlock(c, t, part, tz)); b.append("\n  "); }
-                    case "pending" -> {
-                        if (!part.pending().isEmpty()) {
-                            b.append("<section class=\"pending\"><h3>Tests in progress</h3><table class=\"res\"><tbody>");
-                            for (Map<String, Object> x : part.pending()) b.append("<tr><td>").append(esc(x.get("test_name"))).append("</td><td class=\"r\">In progress</td></tr>");
-                            b.append("</tbody></table></section>\n  ");
-                        }
-                    }
-                    case "text" -> b.append("<div class=\"free\">").append(esc(blk.get("text"))).append("</div>\n  ");
-                    default -> { }
-                }
+            final int p = pi, nParts = parts.size();
+            b.append("<div class=\"part").append(pi > 0 ? " next" : "").append("\" style=\"").append(theme(part.design())).append("\">\n  ");
+            for (Object row : ReportDesign.rows(part.design())) {
+                if (endRow(row)) continue;
+                b.append(ReportDesign.rowHtml(row, blk -> partBlock(c, part, blk, p, nParts, lab, client, order, sample, auth, reportId, tz)));
             }
             b.append("\n  </div>");
         }
-        b.append("\n  ");
-        List<Map<String, Object>> noteRows = c.list("notes");
-        if (!noteRows.isEmpty()) {
-            b.append("<div class=\"notes\"><b>Notes</b><table>");
-            for (Map<String, Object> n : noteRows) b.append("<tr><td class=\"n\">[").append(Html.text(n.get("n"))).append("]</td><td>")
-                .append(truthy(n.get("on")) ? "<span class=\"on\">" + esc(n.get("on")) + ":</span> " : "").append(esc(n.get("text"))).append("</td></tr>");
-            b.append("</table></div>");
+        // the notes, statement, signature and verification: once, at the end, as the first part's design places them
+        b.append("\n  <div class=\"end\">");
+        for (Object row : ReportDesign.rows(first)) {
+            if (!endRow(row)) continue;
+            b.append(ReportDesign.rowHtml(row, blk -> endBlock(c, first, blk, auth, qrSvg, tz)));
         }
-        b.append("\n  <div class=\"rule\">").append(truthy(c.get("decision_rule")) ? esc(c.get("decision_rule")) + " " : "")
-            .append(esc(truthy(first.get("disclaimer")) ? first.get("disclaimer") : ReportDesign.DISCLAIMER)).append("</div>\n")
-            .append("  <div class=\"sign sigblock\"><div>Authorized by\n      ")
-            .append(truthy(auth.get("signature")) ? "<img class=\"sigimg\" src=\"" + auth.get("signature") + "\" alt=\"Signature of " + esc(auth.get("by")) + "\">" : "<div style=\"height:46px\"></div>")
-            .append("\n      <div class=\"sigline\"><span class=\"nm\" data-check=\"h:authorized_by\">").append(esc(auth.get("by"))).append("</span>")
-            .append(truthy(auth.get("title")) ? "<br>" + esc(auth.get("title")) : "").append("<br>Signed ").append(esc(Html.fmtDateTime(auth.get("at"), tz))).append(" (electronic signature)</div></div>\n")
-            .append("    <div class=\"verifybox\"><div class=\"verify\">Verify this certificate at ").append(esc(c.get("verify_url")))
-            .append("<br>Verification code <span class=\"code\" data-check=\"h:verify_code\">").append(esc(c.get("verify_code"))).append("</span><br>or scan the QR code</div>")
-            .append(qr).append("</div></div>\n  \n  </body></html>");
+        return b.append("</div>\n  </body></html>").toString();
+    }
+
+    /** A block printed in every part (the header blocks, client, sample, photos, tests, in progress, text). */
+    private static String partBlock(CoaContent c, Part part, Map<String, Object> blk, int pi, int nParts, Map<String, Object> lab, Map<String, Object> client,
+                                    Map<String, Object> order, Map<String, Object> sample, Map<String, Object> auth, String reportId, String tz) {
+        java.util.function.Function<String, String> dc = k -> pi == 0 ? " data-check=\"" + k + "\"" : "";
+        Map<String, Object> design = part.design();
+        StringBuilder b = new StringBuilder();
+        switch (String.valueOf(blk.get("type"))) {
+            case "logo" -> { if (c.logo() != null) b.append("<img class=\"logo\" src=\"").append(c.logo()).append("\" alt=\"").append(esc(lab.get("name"))).append("\">"); }
+            case "lab" -> {
+                b.append("<div class=\"lab\">").append(esc(lab.get("name"))).append("</div>");
+                if (!Boolean.FALSE.equals(blk.get("show_address"))) b.append("<div class=\"labaddr\">").append(esc(lab.get("address"))).append("</div>");
+                if (truthy(lab.get("accreditation")) && !Boolean.FALSE.equals(blk.get("show_accreditation"))) {
+                    b.append("<div class=\"accr\">");
+                    if (c.mark() != null) b.append("<img class=\"mark\" src=\"").append(c.mark()).append("\" alt=\"Accreditation mark\">");
+                    b.append(esc(lab.get("accreditation"))).append("</div>");
+                }
+            }
+            case "title" -> {
+                String title = truthy(design.get("title")) ? Html.text(design.get("title")) : ReportDesign.COA_TITLE;
+                b.append("<div class=\"title\"><div class=\"t\">").append(esc(title)).append("</div><div class=\"v\">Report <span").append(dc.apply("h:report_id")).append(">")
+                    .append(esc(reportId)).append("</span> · Version <span").append(dc.apply("h:version_no")).append(">").append(Html.text(c.get("version_no"))).append("</span>");
+                Map<String, Object> sup = c.part("supersedes");
+                if (sup != null) b.append(", supersedes version ").append(Html.text(sup.get("version_no"))).append(" issued ").append(esc(Html.fmtDate(sup.get("issued_at"), tz)));
+                b.append("</div><div class=\"v\">Issued ").append(esc(Html.fmtDate(auth.get("at"), tz))).append("</div>");
+                if (nParts > 1) b.append("<div class=\"v\">Part ").append(pi + 1).append(" of ").append(nParts)
+                    .append(truthy(part.template().get("name")) ? ": " + esc(part.template().get("name")) : "").append("</div>");
+                b.append("</div>");
+            }
+            case "client", "sample" -> b.append(detailBlock(String.valueOf(blk.get("type")), blk, pi, client, order, sample, tz));
+            case "photos" -> b.append(photoBlock(c, blk.get("count") instanceof Number n ? n.intValue() : 0));
+            case "tests" -> { for (Map<String, Object> t : part.tests()) b.append(testBlock(c, t, part, tz)); }
+            case "pending" -> {
+                if (!part.pending().isEmpty()) {
+                    b.append("<section class=\"pending\"><h3>Tests in progress</h3><table class=\"res\"><tbody>");
+                    for (Map<String, Object> x : part.pending()) b.append("<tr><td>").append(esc(x.get("test_name"))).append("</td><td class=\"r\">In progress</td></tr>");
+                    b.append("</tbody></table></section>");
+                }
+            }
+            case "text" -> b.append("<div class=\"free\">").append(esc(blk.get("text"))).append("</div>");
+            default -> { }
+        }
+        return b.toString();
+    }
+
+    /** A block printed once at the end (notes, statement, signature, verification, text). */
+    private static String endBlock(CoaContent c, Map<String, Object> design, Map<String, Object> blk, Map<String, Object> auth, String qr, String tz) {
+        StringBuilder b = new StringBuilder();
+        switch (String.valueOf(blk.get("type"))) {
+            case "notes" -> {
+                List<Map<String, Object>> noteRows = c.list("notes");
+                if (!noteRows.isEmpty()) {
+                    b.append("<div class=\"notes\"><b>Notes</b><table>");
+                    for (Map<String, Object> n : noteRows) b.append("<tr><td class=\"n\">[").append(Html.text(n.get("n"))).append("]</td><td>")
+                        .append(truthy(n.get("on")) ? "<span class=\"on\">" + esc(n.get("on")) + ":</span> " : "").append(esc(n.get("text"))).append("</td></tr>");
+                    b.append("</table></div>");
+                }
+            }
+            case "disclaimer" -> b.append("<div class=\"rule\">").append(truthy(c.get("decision_rule")) ? esc(c.get("decision_rule")) + " " : "")
+                .append(esc(truthy(design.get("disclaimer")) ? design.get("disclaimer") : ReportDesign.DISCLAIMER)).append("</div>");
+            case "signature" -> b.append("<div class=\"sigblock\">Authorized by\n      ")
+                .append(truthy(auth.get("signature")) ? "<img class=\"sigimg\" src=\"" + auth.get("signature") + "\" alt=\"Signature of " + esc(auth.get("by")) + "\">" : "<div style=\"height:46px\"></div>")
+                .append("\n      <div class=\"sigline\"><span class=\"nm\" data-check=\"h:authorized_by\">").append(esc(auth.get("by"))).append("</span>")
+                .append(truthy(auth.get("title")) ? "<br>" + esc(auth.get("title")) : "").append("<br>Signed ").append(esc(Html.fmtDateTime(auth.get("at"), tz))).append(" (electronic signature)</div></div>");
+            case "verification" -> b.append("<div class=\"verifybox\"><div class=\"verify\">Verify this certificate at ").append(esc(c.get("verify_url")))
+                .append("<br>Verification code <span class=\"code\" data-check=\"h:verify_code\">").append(esc(c.get("verify_code"))).append("</span><br>or scan the QR code</div>")
+                .append(qr).append("</div>");
+            case "text" -> b.append("<div class=\"free\">").append(esc(blk.get("text"))).append("</div>");
+            default -> { }
+        }
         return b.toString();
     }
 
     /** The client or sample details; the checked fields always print, the others as the design says. */
     private static String detailBlock(String type, Map<String, Object> blk, int pi, Map<String, Object> client, Map<String, Object> order, Map<String, Object> sample, String tz) {
-        if ("client".equals(type)) return "<div><h4>Client</h4><table class=\"kv\">" + kv(pi, new Object[][] {{"Client", client.get("name")},
+        if ("client".equals(type)) return "<h4>Client</h4><table class=\"kv\">" + kv(pi, new Object[][] {{"Client", client.get("name")},
             {"Address", shows(blk, "address") ? client.get("address") : null}, {"Contact", shows(blk, "contact") ? client.get("contact") : null},
             {"Order", order.get("order_code"), "h:order_code"}, {"PO", shows(blk, "po") ? order.get("po_number") : null},
-            {"License", shows(blk, "license") ? or(order.get("license"), "") : null}}) + "</table></div>";
-        return "<div><h4>Sample</h4><table class=\"kv\">" + kv(pi, new Object[][] {{"Sample ID", sample.get("sample_code"), "h:sample_code"},
+            {"License", shows(blk, "license") ? or(order.get("license"), "") : null}}) + "</table>";
+        return "<h4>Sample</h4><table class=\"kv\">" + kv(pi, new Object[][] {{"Sample ID", sample.get("sample_code"), "h:sample_code"},
             {"Client sample ID", sample.get("client_sample_id"), "h:client_sample_id"}, {"Description", shows(blk, "description") ? sample.get("description") : null},
             {"Matrix", shows(blk, "matrix") ? sample.get("matrix") : null}, {"Product", shows(blk, "product") ? sample.get("product") : null}, {"Lot", sample.get("lot"), "h:lot"},
             {"Batch", shows(blk, "batch") ? sample.get("batch") : null}, {"METRC ID", shows(blk, "metrc_id") ? or(sample.get("metrc_id"), "") : null},
             {"Category", shows(blk, "category") ? sample.get("compliance_category") : null}, {"Serving size", shows(blk, "serving") ? or(sample.get("serving"), "") : null},
-            {"Received", shows(blk, "received") ? Html.fmtDate(sample.get("received"), tz) : null}, {"Condition", shows(blk, "condition") ? sample.get("condition") : null}}) + "</table></div>";
+            {"Received", shows(blk, "received") ? Html.fmtDate(sample.get("received"), tz) : null}, {"Condition", shows(blk, "condition") ? sample.get("condition") : null}}) + "</table>";
     }
 
     private static String kv(int pi, Object[][] pairs) {
@@ -549,11 +567,14 @@ public final class CoaDocument {
     private static final String STYLE = """
             @page { size: Letter; margin: 0.6in 0.6in 0.75in; }
             body { line-height: 1.35; color: #1d2329; margin: 0; }
-            .top { display: flex; justify-content: space-between; border-bottom: 2.5px solid var(--acc, #1f3a2c); padding-bottom: 10px; }
+            .prow { display: flex; align-items: flex-start; margin: 6px 0; } .prow.ruled { border-bottom: 2.5px solid var(--acc, #1f3a2c); padding-bottom: 10px; margin-bottom: 10px; }
+            .pcell { box-sizing: border-box; padding: 0 7px; min-width: 0; } .pcell:first-child { padding-left: 0; } .pcell:last-child { padding-right: 0; }
+            .al-left { text-align: left; } .al-center { text-align: center; } .al-right { text-align: right; }
+            .al-center .verifybox, .al-center .photos { justify-content: center; } .al-right .verifybox, .al-right .photos { justify-content: flex-end; }
+            .al-center table.kv, .al-right table.kv { text-align: left; }
             .lab { font-size: 15pt; font-weight: 700; color: var(--acc, #1f3a2c); } .labaddr { color: #5c6773; font-size: 9pt; white-space: pre-line; }
-            .title { text-align: right; } .title .t { font-size: 14pt; font-weight: 700; letter-spacing: .3px; } .title .v { font-size: 9pt; color: #5c6773; margin-top: 3px; }
-            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0 6px; }
-            .grid h4 { margin: 0 0 4px; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .5px; color: #5c6773; }
+            .title .t { font-size: 14pt; font-weight: 700; letter-spacing: .3px; } .title .v { font-size: 9pt; color: #5c6773; margin-top: 3px; }
+                        .pcell h4 { margin: 0 0 4px; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .5px; color: #5c6773; }
             table.kv { border-collapse: collapse; width: 100%; } table.kv th { text-align: left; font-weight: 600; color: #5c6773; width: 38%; padding: 1.5px 6px 1.5px 0; vertical-align: top; font-size: 9pt; }
             table.kv td { padding: 1.5px 0; font-size: 9pt; }
             h3 { font-size: 11pt; margin: 14px 0 2px; color: var(--acc, #1f3a2c); } .meta { font-size: 8.5pt; color: #5c6773; margin-bottom: 5px; }
@@ -562,8 +583,9 @@ public final class CoaDocument {
             .sub { font-size: 8pt; color: #5c6773; } .note { font-size: 8.5pt; font-style: italic; color: #333; margin-top: 3px; }
             .pending { margin-top: 12px; } .pending td { color: #5c6773; }
             .notes, .rule { margin-top: 12px; font-size: 9pt; } .rule { color: #333; }
-            .sign { margin-top: 18px; border-top: 1px solid #c9d3cf; padding-top: 8px; display: flex; justify-content: space-between; font-size: 9pt; }
-            .verify { font-size: 8.5pt; color: #5c6773; text-align: right; } .code { font: 600 10pt ui-monospace, Menlo, Consolas, monospace; color: #1d2329; letter-spacing: .5px; }
+            .sigblock { margin-top: 14px; font-size: 9pt; } .end { margin-top: 6px; }
+            .al-right .sigimg, .al-right .sigline { margin-left: auto; } .al-center .sigimg, .al-center .sigline { margin-left: auto; margin-right: auto; }
+            .verify { font-size: 8.5pt; color: #5c6773; } .code { font: 600 10pt ui-monospace, Menlo, Consolas, monospace; color: #1d2329; letter-spacing: .5px; }
             section.test { break-inside: avoid; }
             sup.mk { font-size: 7pt; color: var(--acc, #1f3a2c); font-weight: 700; }
             .notes table { border-collapse: collapse; width: 100%; margin-top: 3px; } .notes td { padding: 2px 6px 2px 0; vertical-align: top; font-size: 9pt; } .notes td.n { width: 26px; font-weight: 700; } .notes .on { color: #5c6773; }
@@ -576,7 +598,7 @@ public final class CoaDocument {
             figure.ph img, .noph { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; border: 1px solid #c9d3cf; border-radius: 2px; }
             .noph { display: flex; align-items: center; justify-content: center; color: #9a2b2b; background: #f6f1f1; }
             figure.ph figcaption { font-size: 8pt; color: #5c6773; margin-top: 2px; }
-            .grid.one { grid-template-columns: 1fr; } .free { margin: 10px 0; font-size: 9pt; white-space: pre-line; }
-            .verifybox { display: flex; gap: 8px; align-items: flex-start; } .verifybox svg { flex: none; }
+            .free { margin: 10px 0; font-size: 9pt; white-space: pre-line; }
+            .verifybox { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; } .verifybox svg { flex: none; }
         """;
 }

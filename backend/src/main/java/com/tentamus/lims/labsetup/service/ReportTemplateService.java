@@ -14,11 +14,14 @@ import com.tentamus.lims.core.signature.SignatureService;
 import com.tentamus.lims.core.web.RequestContext;
 import com.tentamus.lims.core.web.RuleException;
 import com.tentamus.lims.invoicing.service.InvoiceDocument;
+import com.tentamus.lims.invoicing.service.InvoiceJasper;
+import com.tentamus.lims.core.documents.JasperTemplates;
 import com.tentamus.lims.labsetup.domain.ReportDesign;
 import com.tentamus.lims.labsetup.domain.ReportTemplate;
 import com.tentamus.lims.labsetup.repo.TemplateVersions;
 import com.tentamus.lims.reports.domain.CoaContent;
 import com.tentamus.lims.reports.service.CoaDocument;
+import com.tentamus.lims.reports.service.CoaJasper;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -117,7 +120,10 @@ public class ReportTemplateService {
         out.put("can_use", a.can("reports.templates", site));
         out.put("can_copy", a.can("reports.design", site));
         out.put("choices", map("fonts", List.copyOf(ReportDesign.FONTS.keySet()), "accents", ReportDesign.ACCENTS, "sizes", ReportDesign.SIZES,
-            "client_fields", ReportDesign.CLIENT_FIELDS, "sample_fields", ReportDesign.SAMPLE_FIELDS, "test_options", ReportDesign.TEST_OPTIONS, "invoice_flags", ReportDesign.INVOICE_FLAGS));
+            "client_fields", ReportDesign.CLIENT_FIELDS, "sample_fields", ReportDesign.SAMPLE_FIELDS, "test_options", ReportDesign.TEST_OPTIONS, "invoice_flags", ReportDesign.INVOICE_FLAGS,
+            "lab_options", ReportDesign.LAB_OPTIONS, "widths", List.of("1/3", "1/2", "2/3", "1"), "aligns", ReportDesign.ALIGNS,
+            "blocks", ("Invoice".equals(type) ? ReportDesign.INVOICE_BLOCKS : ReportDesign.COA_BLOCKS).stream().map(b -> map("type", b, "name", ReportDesign.blockName(b))).toList(),
+            "alone", ReportDesign.ALONE, "end", "Invoice".equals(type) ? List.of() : ReportDesign.COA_END, "jasper", jasperFields(type)));
         if (shared && a.systemAdmin()) out.put("labs", db.rows("""
             SELECT s.id AS site_id, s.site_code, s.site_name, COALESCE(l.available, false) AS available, av.version_no AS accepted_version, COALESCE(l.is_default, false) AS is_default
               FROM lab_site s LEFT JOIN report_template_lab l ON l.site_id = s.id AND l.template_id = ?::uuid
@@ -333,6 +339,105 @@ public class ReportTemplateService {
         return uow.run(ctx.orReason("Report template retired"), d -> d.raw("UPDATE report_template SET status = 'Inactive' WHERE id = ?::uuid", id));
     }
 
+    // ---------------------------------------------------------------- Jasper templates (2026-11-24)
+    /**
+     * A draft's design replaced by an uploaded Jaspersoft Studio template: checked (layout, our fields and simple
+     * expressions only), compiled, filled with the fictional specimen and refused unless every value that must print
+     * is there and readable, in a font the PDF embeds. The file is stored unchanged with its fingerprint.
+     */
+    public Map<String, Object> uploadJasper(RequestContext ctx, String versionId, Map<String, Object> body) {
+        Map<String, Object> v = version(versionId);
+        Map<String, Object> t = visible(ctx, (String) v.get("template_id"), access.currentSite(ctx));
+        mayDesign(ctx, t);
+        if (!"Draft".equals(v.get("status"))) throw RuleException.database("Only a draft can be changed: make a new draft");
+        byte[] jrxml;
+        try { jrxml = java.util.Base64.getMimeDecoder().decode(Js.string(body.get("b64"))); } catch (IllegalArgumentException e) { jrxml = new byte[0]; }
+        String fileName = Js.truthy(body.get("file_name")) ? Js.string(body.get("file_name")) : "template.jrxml";
+        if (!fileName.toLowerCase().endsWith(".jrxml")) throw new RuleException("Upload the .jrxml file Jaspersoft Studio saves (not the compiled .jasper file)");
+        String type = (String) t.get("document_type");
+        JasperTemplates.Checked checked = JasperTemplates.check(jrxml, "Invoice".equals(type) ? InvoiceJasper.CONTRACT : CoaJasper.CONTRACT);
+        String sha = com.tentamus.lims.core.files.DocumentStore.sha256(jrxml);
+        List<String> problems = new ArrayList<>(specimenProblems(type, jrxml, sha, access.currentSite(ctx)));
+        if (!problems.isEmpty()) throw new RuleException("The template does not show everything a " + type + " must: " + String.join("; ", problems));
+        byte[] file = jrxml;
+        String name = fileName.substring(0, Math.min(200, fileName.length()));
+        return uow.run(ctx.orReason("Jasper template uploaded"), d -> {
+            Object doc = d.one("INSERT INTO document_file (file_name, mime_type, size_bytes, sha256, content) VALUES (?, 'application/xml', ?, ?, ?) RETURNING id",
+                name, file.length, sha, file).get("id");
+            Map<String, Object> design = new LinkedHashMap<>(map("engine", "jasper", "document_id", doc, "sha256", sha, "file_name", name, "photos", checked.photos()));
+            d.update("UPDATE report_template_version SET design = ?::jsonb, change_note = COALESCE(?, change_note) WHERE id = ?::uuid",
+                write(design), Js.orNull(body.get("change_note")), versionId);
+            return map("ok", true, "photos", checked.photos());
+        });
+    }
+
+    /** The specimen filled with the template: what is missing or hidden, and any font the PDF cannot embed. */
+    private List<String> specimenProblems(String type, byte[] jrxml, String sha, String site) {
+        Map<String, Object> lab = labFor(site);
+        net.sf.jasperreports.engine.JasperPrint print;
+        List<String> expected;
+        if ("Invoice".equals(type)) {
+            InvoiceDocument.Data data = Specimen.invoice(lab);
+            print = InvoiceJasper.print(jrxml, sha, data, true, null, "Tentamus North America");
+            expected = InvoiceJasper.expected(data);
+        } else {
+            CoaContent c = Specimen.coa(lab, null, map("id", "x", "template_name", "Specimen"), ReportDesign.defaults("COA"));
+            print = CoaJasper.print(jrxml, sha, c, "", true);
+            expected = new ArrayList<>(c.expectedCells().values());
+        }
+        List<String> out = new ArrayList<>(JasperTemplates.fontProblems(print));
+        out.addAll(JasperTemplates.check(print, expected));
+        return out;
+    }
+
+    private Map<String, Object> labFor(String site) {
+        return db.one("SELECT site_name, address, accreditation_statement FROM lab_site WHERE id = ?::uuid", site);
+    }
+
+    /** The starter template for Jaspersoft Studio (laid out like the standard documents, with the rules in its header). */
+    public byte[] starter(String type) {
+        String f = "Invoice".equalsIgnoreCase(type) ? "invoice-starter.jrxml" : "coa-starter.jrxml";
+        try (var in = getClass().getResourceAsStream("/report-templates/" + f)) {
+            if (in == null) throw new RuleException("The starter template is missing");
+            return in.readAllBytes();
+        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Fictional rows to preview a template in Jaspersoft Studio (a CSV data adapter, first row the field names). */
+    public byte[] sampleData(String type) {
+        Map<String, Object> lab = map("site_name", "Example Lab", "address", "1 Lab Street", "accreditation_statement", "");
+        boolean invoice = "Invoice".equalsIgnoreCase(type);
+        List<String> fields = invoice ? InvoiceJasper.FIELDS : CoaJasper.FIELDS;
+        List<Map<String, ?>> rows = invoice ? InvoiceJasper.rows(Specimen.invoice(lab))
+            : CoaJasper.rows(Specimen.coa(lab, null, map("id", "x", "template_name", "Specimen"), ReportDesign.defaults("COA")));
+        StringBuilder b = new StringBuilder(String.join(",", fields)).append("\r\n");
+        for (Map<String, ?> r : rows) b.append(String.join(",", fields.stream().map(f -> csv(r.get(f))).toList())).append("\r\n");
+        return b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static String csv(Object v) {
+        String s = v == null ? "" : v.toString();
+        return s.matches(".*[\",\\r\\n].*") || s.contains("\n") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
+    }
+
+    /** The uploaded template file of a version, to open again in Jaspersoft Studio. */
+    public StoredJrxml jasperFile(RequestContext ctx, String versionId) {
+        Map<String, Object> v = version(versionId);
+        visible(ctx, (String) v.get("template_id"), access.currentSite(ctx));
+        Map<String, Object> design = ReportDesign.asMap(v.get("design"));
+        if (!ReportDesign.isJasper(design)) throw new RuleException("This version is designed in the LIMS, not in Jaspersoft Studio");
+        JasperTemplates.Stored f = JasperTemplates.stored(db, design.get("document_id"));
+        return new StoredJrxml(f.content(), f.fileName());
+    }
+
+    public record StoredJrxml(byte[] content, String fileName) {}
+
+    /** The fields a Jasper template may use, for the designers' reference. */
+    static Map<String, Object> jasperFields(String type) {
+        return "Invoice".equals(type) ? map("parameters", InvoiceJasper.PARAMETERS, "images", List.of(), "fields", InvoiceJasper.FIELDS)
+            : map("parameters", CoaJasper.PARAMETERS, "images", CoaJasper.IMAGES, "fields", CoaJasper.FIELDS);
+    }
+
     // ---------------------------------------------------------------- preview
     /** A version drawn with fictional data (nothing of a client's), as a PDF marked PREVIEW. */
     public byte[] preview(RequestContext ctx, String versionId) {
@@ -341,7 +446,18 @@ public class ReportTemplateService {
         Map<String, Object> t = visible(ctx, (String) v.get("template_id"), site);
         String type = (String) t.get("document_type");
         Map<String, Object> design = ReportDesign.normalize(type, v.get("design"));
-        Map<String, Object> lab = db.one("SELECT site_name, address, accreditation_statement FROM lab_site WHERE id = ?::uuid", site);
+        Map<String, Object> lab = labFor(site);
+        if (ReportDesign.isJasper(design)) {
+            JasperTemplates.Stored f = JasperTemplates.stored(db, design.get("document_id"));
+            byte[] jrxml = f.content();
+            String sha = f.sha256();
+            if ("Invoice".equals(type)) return JasperTemplates.pdf(InvoiceJasper.print(jrxml, sha, Specimen.invoice(lab), true, null, "Tentamus North America"));
+            Map<String, Object> lg = db.one("""
+                SELECT f.mime_type, encode(f.content, 'base64') AS b64 FROM site_media m JOIN document_file f ON f.id = m.document_id
+                 WHERE m.site_id = ?::uuid AND m.status = 'Active' AND m.kind = 'Logo' LIMIT 1""", site);
+            CoaContent c = Specimen.coa(lab, lg == null ? null : "data:" + lg.get("mime_type") + ";base64," + lg.get("b64"), t, design);
+            return JasperTemplates.pdf(CoaJasper.print(jrxml, sha, c, "", true));
+        }
         if ("Invoice".equals(type)) return browser.htmlToPdf(InvoiceDocument.html(Specimen.invoice(lab), true, null, design), "PREVIEW · " + Js.string(t.get("template_name")), false);
         Map<String, Object> logo = db.one("""
             SELECT f.mime_type, encode(f.content, 'base64') AS b64 FROM site_media m JOIN document_file f ON f.id = m.document_id

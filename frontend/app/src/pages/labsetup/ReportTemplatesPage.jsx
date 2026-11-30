@@ -32,7 +32,7 @@ const LAB_COLUMNS = [
 const SHARED_COLUMNS = [
   { field: 'template_code', title: 'Code', type: 'link', width: 80, href },
   { field: 'template_name', title: 'Template', type: 'readonly', width: 240 },
-  { field: 'document_type', title: 'Kind', type: 'readonly', width: 80 },
+  { field: 'document_type', title: 'Report Type', type: 'readonly', width: 100 },
   { field: 'effective_version', title: 'Approved', type: 'readonly', width: 85, compute: (r) => vno(r.effective_version) || 'None yet' },
   { field: 'draft_version', title: 'Draft', type: 'readonly', width: 70, compute: (r) => vno(r.draft_version) },
   { field: 'labs', title: 'Labs that may use it', type: 'readonly', width: 220 },
@@ -49,7 +49,7 @@ export default function ReportTemplatesPage() {
   async function make(shared) {
     const v = await dialogs.form({ title: shared ? 'New shared template' : 'New template for this lab', okText: 'Make it',
       intro: 'It starts as a draft with the standard design. Change it, preview it, then ask for approval.',
-      fields: [{ name: 'document_type', label: 'Kind', type: 'select', options: TYPES, value: type, blank: false, required: true },
+      fields: [{ name: 'document_type', label: 'Report Type', type: 'select', options: TYPES, value: type, blank: false, required: true },
         { name: 'template_name', label: 'Name', required: true }, { name: 'description', label: 'Description', type: 'textarea' }],
       submit: (x) => createReportTemplate({ ...x, shared }) });
     if (v) location.hash = href(v);

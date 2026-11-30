@@ -224,6 +224,9 @@ public final class JasperTemplates {
     // ---------------------------------------------------------------- compile, fill, PDF
     private static final Map<String, JasperReport> COMPILED = new ConcurrentHashMap<>();
 
+    // a font the server lacks (Arial on Linux) must not crash the fill: fontProblems() then refuses it with a clear message
+    static { net.sf.jasperreports.engine.DefaultJasperReportsContext.getInstance().setProperty("net.sf.jasperreports.awt.ignore.missing.font", "true"); }
+
     /** The compiled template (kept by its fingerprint: a stored template never changes). */
     public static JasperReport compile(byte[] jrxml, String sha256) {
         return COMPILED.computeIfAbsent(sha256, k -> {

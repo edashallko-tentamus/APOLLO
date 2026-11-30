@@ -105,5 +105,8 @@ class JasperTemplatesTest {
         // a font the PDF cannot embed
         String arial = coa.replace("fontName=\"DejaVu Sans\" fontSize=\"8.5\"", "fontName=\"Arial\" fontSize=\"8.5\"");
         assertFalse(JasperTemplates.fontProblems(coaPrint(arial.getBytes(StandardCharsets.UTF_8))).isEmpty());
+        // a font this computer does not have is refused the same way, not a crash (Arial on the Linux server)
+        String absent = coa.replace("fontName=\"DejaVu Sans\" fontSize=\"8.5\"", "fontName=\"No Such Font\" fontSize=\"8.5\"");
+        assertFalse(JasperTemplates.fontProblems(coaPrint(absent.getBytes(StandardCharsets.UTF_8))).isEmpty());
     }
 }

@@ -12,3 +12,5 @@ docs/ontology_vault/.obsidian/
 backend/.env
 .claude/launch.json
 /.idea
+*.docx
+/docs

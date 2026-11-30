@@ -7,6 +7,7 @@ import com.tentamus.lims.core.browser.HeadlessBrowser;
 import com.tentamus.lims.core.db.Db;
 import com.tentamus.lims.core.db.UnitOfWork;
 import com.tentamus.lims.core.documents.Html;
+import com.tentamus.lims.core.documents.JasperTemplates;
 import com.tentamus.lims.core.documents.Pdfs;
 import com.tentamus.lims.core.documents.PublicLinks;
 import com.tentamus.lims.core.excel.Js;
@@ -68,6 +69,32 @@ public class CoaService {
 
     /** Renders the COA, reads every data-check cell back and compares it with the record, then prints it. */
     public Made pdf(CoaContent c, boolean preview) {
+        // parts drawn by uploaded Jasper templates are drawn one by one; the other parts together, where the first of
+        // them stands; every part's values are checked, and the PDFs are joined in order
+        List<Map<String, Object>> secs = c.sections();
+        if (secs.stream().noneMatch(CoaJasper::isJasper)) return htmlPdf(c, preview);
+        List<byte[]> pdfs = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        int cells = 0;
+        boolean rowsDrawn = false;
+        for (int i = 0; i < secs.size(); i++) {
+            if (CoaJasper.isJasper(secs.get(i))) {
+                CoaJasper.Part p = CoaJasper.draw(db, c, secs.get(i), i, secs.size(), preview);
+                pdfs.add(p.pdf());
+                cells += p.expected();
+                problems.addAll(p.problems());
+            } else if (!rowsDrawn) {
+                rowsDrawn = true;
+                Made m = htmlPdf(c.withSections(secs.stream().filter(s -> !CoaJasper.isJasper(s)).toList()), preview);
+                pdfs.add(m.pdf().buf());
+                cells += m.readBack().cells();
+                problems.addAll(m.readBack().mismatches());
+            }
+        }
+        return new Made(Pdfs.Made.of(JasperTemplates.concat(pdfs)), new CoaChecks.ReadBack(cells, problems));
+    }
+
+    private Made htmlPdf(CoaContent c, boolean preview) {
         return browser.render(CoaDocument.html(c), r -> {
             Map<String, String> exp = c.expectedCells();
             List<String> mismatches = CoaContent.mismatches(exp, r.readBack("[data-check]", "data-check"));
@@ -139,7 +166,7 @@ public class CoaService {
             sampleId));
         out.put("changes", db.rows("""
             SELECT a.changed_at, a.changed_fields, a.reason, u.full_name FROM audit_log a JOIN app_user u ON u.id = a.changed_by
-             WHERE a.table_name = 'sample' AND a.record_id = ?::uuid AND a.action = 'UPDATE' AND NOT a.changed_fields ? 'logged_at' ORDER BY a.changed_at DESC LIMIT 20""", sampleId));
+             WHERE a.table_name = 'sample' AND a.record_id = ?::uuid AND a.action = 'UPDATE' AND NOT jsonb_exists(a.changed_fields, 'logged_at') ORDER BY a.changed_at DESC LIMIT 20""", sampleId));
         out.put("batches", db.rows("""
             SELECT DISTINCT b.id, b.batch_code, b.status::text AS status, t.test_name FROM batch_entry e JOIN test_batch b ON b.id = e.batch_id
               JOIN requested_test rt ON rt.id = e.requested_test_id JOIN test t ON t.id = rt.test_id WHERE rt.sample_id = ?::uuid ORDER BY b.batch_code""", sampleId));

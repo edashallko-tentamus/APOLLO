@@ -43,6 +43,24 @@ public final class CoaContent {
 
     public Object get(String key) { return stored.get(key); }
 
+    /**
+     * The same COA with only some of its parts (and their tests), for drawing those parts on their own: a COA whose
+     * parts use templates of different kinds is drawn part by part. The stored content is never changed.
+     */
+    @SuppressWarnings("unchecked")
+    public CoaContent withSections(List<Map<String, Object>> keep) {
+        java.util.Set<Object> tests = new java.util.HashSet<>(), pending = new java.util.HashSet<>();
+        for (Map<String, Object> s : keep) {
+            if (s.get("tests") instanceof List<?> l) tests.addAll(l);
+            if (s.get("pending") instanceof List<?> l) pending.addAll(l);
+        }
+        Map<String, Object> copy = new LinkedHashMap<>(stored);
+        copy.put("sections", keep);
+        copy.put("tests", list("tests").stream().filter(t -> tests.contains(t.get("requested_test_id"))).toList());
+        copy.put("pending", list("pending").stream().filter(t -> pending.contains(t.get("requested_test_id"))).toList());
+        return new CoaContent(copy, logo, mark, photoData, servingProblems);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> part(String key) { return (Map<String, Object>) stored.get(key); }
 

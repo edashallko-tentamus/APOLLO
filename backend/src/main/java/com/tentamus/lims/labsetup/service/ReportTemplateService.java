@@ -241,7 +241,7 @@ public class ReportTemplateService {
         Map<String, Object> t = visible(ctx, (String) v.get("template_id"), access.currentSite(ctx));
         if (t.get("site_id") == null) access.requireSystemAdmin(ctx, "Shared templates are approved by a system administrator");
         else access.requireAt(ctx, "reports.templates", (String) t.get("site_id"));
-        ReportTemplate.checkApproval((String) v.get("status"), ctx.userId(), authors(versionId));
+        ReportTemplate.checkApproval((String) v.get("status"), ctx.userId(), authors(versionId), access.load(ctx.userId()).systemAdmin());
         ReportDesign.check((String) t.get("document_type"), v.get("design"));
         return signatures.signed(ctx.orReason("Report template version approved"), body, APPROVE, d -> {
             d.update("UPDATE report_template_version SET status = 'Superseded' WHERE template_id = ?::uuid AND status = 'Effective'", t.get("id"));

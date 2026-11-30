@@ -1021,7 +1021,7 @@ A frozen copy of the whole system (program and a snapshot of Alex's data at 0.18
 - **Shared templates:** a section for system administrators only, holding every shared template. Per shared template, one tick box per lab (`report_template_lab`) makes it available to that lab; only system administrators change it (audited, reason). Lab staff cannot edit a shared template; **Copy to my lab** makes a lab template (version 1 Draft, records the shared version it came from, no link afterwards).
 - **Report Designer:** new permission `reports.design` and standard group Report Designer at every lab; it edits every template of its own lab (not which labs a shared one reaches). The groups that held `reports.templates` (QA, Administrator) also get `reports.design`.
 - **Versions:** Draft, Effective, Superseded per template; the .docx stored with its SHA-256; approval signed and never by the version's author. `coa_version` and `invoice` record the template version used.
-- **Who approves:** shared templates: system administrators; lab templates: QA and General Manager.
+- **Who approves:** shared templates: system administrators; lab templates: QA and General Manager. **A system administrator's own changes need no second person** (Edashall, 2026-11-30): they may approve a version they worked on (still signed with their password); everyone else still cannot approve their own version.
 - **A new shared version** does not reach a lab until someone at that lab accepts it (each lab stays on its version until then).
 - **Unticking a lab** is refused while that lab's test versions or default use the template (the refusal lists them). Issued COAs never change.
 

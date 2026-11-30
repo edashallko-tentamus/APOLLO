@@ -96,7 +96,7 @@ export function TemplateEditor({ id }) {
     </Section>
 
     <Section title={draft ? `Design: draft v${draft.version_no}` : inUse ? `Design: v${inUse.version_no} (read only)` : 'Design'}
-      help={editing ? 'Change the draft, preview it, then save. Someone who did not work on it approves it, signed.' : draft ? 'A draft is being prepared; only designers can change it.' : 'Make a new draft to change the design.'}
+      help={editing ? 'Change the draft, preview it, then save. Someone who did not work on it approves it, signed (a system administrator may approve their own changes).' : draft ? 'A draft is being prepared; only designers can change it.' : 'Make a new draft to change the design.'}
       actions={draft && <>
         <Button size="sm" variant="outline-secondary" onClick={previewDraft}>Preview</Button>
         {editing && <Button size="sm" disabled={!dirty} onClick={saveDraft}>Save draft</Button>}

@@ -129,9 +129,11 @@ class ReportDesignTest {
 
     @Test
     void approvalIsNeverByAnAuthor() {
-        assertNull(refusal(() -> ReportTemplate.checkApproval("Draft", "qa", Set.of("designer"))));
-        assertEquals("You worked on this version: someone else approves it", refusal(() -> ReportTemplate.checkApproval("Draft", "designer", Set.of("designer"))));
-        assertEquals("Only a draft version can be approved", refusal(() -> ReportTemplate.checkApproval("Effective", "qa", Set.of("designer"))));
+        assertNull(refusal(() -> ReportTemplate.checkApproval("Draft", "qa", Set.of("designer"), false)));
+        assertEquals("You worked on this version: someone else approves it", refusal(() -> ReportTemplate.checkApproval("Draft", "designer", Set.of("designer"), false)));
+        assertNull(refusal(() -> ReportTemplate.checkApproval("Draft", "admin", Set.of("admin"), true)));
+        assertEquals("Only a draft version can be approved", refusal(() -> ReportTemplate.checkApproval("Effective", "qa", Set.of("designer"), false)));
+        assertEquals("Only a draft version can be approved", refusal(() -> ReportTemplate.checkApproval("Effective", "admin", Set.of("admin"), true)));
     }
 
     @Test

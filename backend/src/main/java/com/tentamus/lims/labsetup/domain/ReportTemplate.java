@@ -39,10 +39,13 @@ public final class ReportTemplate {
             throw RuleException.database("The default template cannot be retired: make another one the default first");
     }
 
-    /** Approving a version (074): only a Draft, never by someone who worked on it (made or changed it). */
-    public static void checkApproval(String status, String approverId, Set<String> authors) {
+    /**
+     * Approving a version (074): only a Draft, never by someone who worked on it (made or changed it), except a system
+     * administrator, who may make their own changes Effective without a second person (Edashall, 2026-11-30; still signed).
+     */
+    public static void checkApproval(String status, String approverId, Set<String> authors, boolean systemAdmin) {
         if (!"Draft".equals(status)) throw RuleException.database("Only a draft version can be approved");
-        if (authors.contains(approverId)) throw RuleException.database("You worked on this version: someone else approves it");
+        if (!systemAdmin && authors.contains(approverId)) throw RuleException.database("You worked on this version: someone else approves it");
     }
 
     /** Taking a shared template away from a lab (074): refused while the lab uses it; what uses it is listed. */
